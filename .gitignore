@@ -1,0 +1,17 @@
+# build output
+/ctx-slim
+/ctx-slim.exe
+/dist/
+*.test
+*.out
+coverage.txt
+
+# editor / OS
+.idea/
+.vscode/
+.DS_Store
+
+# local secrets must never be committed
+.env
+.env.*
+!.env.example

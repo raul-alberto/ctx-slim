@@ -1,0 +1,3 @@
+# fixture ignore file
+legacy/
+*.snap
