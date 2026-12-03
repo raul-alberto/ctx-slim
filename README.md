@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.png" alt="ctx-slim logo: a funnel that turns a pile of mixed files into a single file" width="440">
+  <img src="assets/logo.png" alt="ctx-slim logo: a funnel that turns a pile of mixed files into a single file" width="220">
 </p>
 
 <h1 align="center">ctx-slim</h1>
