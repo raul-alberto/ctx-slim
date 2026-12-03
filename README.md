@@ -1,326 +1,373 @@
-﻿# ctx-slim
+<p align="center">
+  <img src="assets/logo.png" alt="ctx-slim logo: a funnel that turns a pile of mixed files into a single file" width="440">
+</p>
 
-**Build the smallest useful context package for your AI coding assistant — offline.**
+<h1 align="center">ctx-slim</h1>
 
-ctx-slim analyzes a local project, takes a description of your current problem, and produces a compact, structured Markdown package containing only the code and information that matter for that problem. By default it is copied straight to your clipboard, ready to paste into any AI conversation.
+<p align="center"><strong>Pack the right code context for AI coding agents.</strong></p>
 
-> ctx-slim does **not** use AI. It uses local code analysis and deterministic relevance ranking. Nothing is uploaded, no code is executed, no network is used, no telemetry exists.
+<p align="center">
+  A local-first CLI that ranks what matters for the problem you describe<br>
+  and builds a compact, redacted context package. Offline. No AI service involved.
+</p>
 
-```powershell
-ctx-slim pack --task "The login endpoint returns HTTP 500 when a user submits valid credentials."
-```
+<p align="center">
+  <a href="https://github.com/raul-alberto/ctx-slim/actions/workflows/ci.yml"><img src="https://github.com/raul-alberto/ctx-slim/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <img src="https://img.shields.io/github/go-mod/go-version/raul-alberto/ctx-slim" alt="Go version">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/raul-alberto/ctx-slim" alt="MIT license"></a>
+</p>
 
-```text
-ctx-slim v0.1.0
-
-Repository analyzed successfully.
-
-Files scanned:            64
-Files selected:            4
-Symbols extracted:        50
-Estimated tokens:     ~3,000
-Budget:                3,000
-Estimator: heuristic-v1 (approximate; model-specific tokenization may differ)
-
-[OK] Context package copied to clipboard.
-```
-
-## Contents
-
-1. [The problem](#the-problem) · 2. [Features](#main-features) · 3. [Installation](#installation) · 4. [Usage](#usage-examples) · 5. [Command reference](#command-reference) · 6. [Extraction modes](#extraction-modes) · 7. [Token estimation](#token-estimation) · 8. [Budget](#budget-management) · 9. [Language support](#language-support) · 10. [Ignore rules](#ignore-rules) · 11. [Secrets](#secret-detection-and-redaction) · 12. [Clipboard](#clipboard-troubleshooting) · 13. [How ranking works](#how-relevance-ranking-works) · 14. [Architecture](#architecture) · 15. [Development](#development-and-testing) · 16. [Limitations](#current-limitations) · 17. [Roadmap](#roadmap)
+<p align="center">
+  <a href="#install"><b>Install</b></a> &nbsp;·&nbsp;
+  <a href="#first-run"><b>Usage</b></a> &nbsp;·&nbsp;
+  <a href="#example-output">Example</a> &nbsp;·&nbsp;
+  <a href="#how-it-works">How it works</a> &nbsp;·&nbsp;
+  <a href="#reference">Documentation</a> &nbsp;·&nbsp;
+  <a href="#supported-analysis-and-limitations">Limitations</a>
+</p>
 
 ## The problem
 
-Developers waste context and message limits pasting entire files, giant logs, generated code and unrelated configuration into AI chats. The real question is:
+AI coding assistants often get too much (whole files, long logs, generated code, unrelated modules) or too little. ctx-slim builds a **focused context package locally**: you describe the problem, it selects the relevant files and declarations, explains why, and fits everything into a token budget you set.
 
-> What is the smallest useful collection of information from my project that an assistant needs to understand my current problem?
+<p align="center">
+  <img src="assets/selection-map.svg" alt="Two grids with one square per file of the ctx-slim repository. Left: all 69 files pasted together. Right: ctx-slim selects 4 files and 1 related declaration for the example task." width="860">
+</p>
 
-ctx-slim answers it: you describe the problem (plain language, an error message, a stack trace, a compiler error — anything), and it selects relevant files and declarations, explains *why* each was chosen, and fits everything into a token budget you control.
+<p align="center"><sub>One square per file. Real output of <code>ctx-slim plan</code> on this repository (69 files scanned). One example, not a benchmark.</sub></p>
 
-## Main features
+## How it works
 
-- **Offline and private** — no API key, no account, no network. Source code is parsed, never executed. Build scripts of scanned projects are never run.
-- **Real Go analysis** — functions, methods and receivers, structs and fields, interfaces, aliases, constants/variables, imports, test functions and HTTP routes, via `go/parser`.
-- **Task understanding** — extracts `file:line` diagnostics (Go, TypeScript, Python, stack traces; Windows and Unix paths), identifiers and keywords; every path is verified against the scanned repository.
-- **Transparent ranking** — deterministic scoring; every selected file carries human-readable reasons. Uncertainty is shown (`Selection confidence`).
-- **Dependency awareness** — resolves local Go imports from `go.mod`, follows used declarations with a bounded depth, and finds related tests.
-- **Budgeted packing** — complete declarations only; low-priority items are dropped (and reported) rather than cutting high-priority ones.
-- **Secret protection** — sensitive files are never read; secret-looking values are redacted from code, task text and output.
-- **Safe filesystem access** — never leaves the repository root, never follows symlinks, bounded memory and file sizes.
-- **Deterministic output** — same repository + same task + same flags = byte-identical package.
+```mermaid
+flowchart LR
+    P["Your project<br/>+ task description"] --> I["1. Index and analyze<br/>safe scan · secret redaction<br/>Go AST · text terms"]
+    I --> S["2. Select<br/>rank files · follow local imports<br/>find related tests"]
+    S --> K["3. Pack<br/>skeleton · balanced · full<br/>token budget"]
+    K --> O["Output<br/>clipboard · stdout · file<br/>Markdown or JSON"]
+```
 
-## Installation
+Source files are parsed, never executed, and nothing leaves your machine.
 
-Requirements: Go 1.22 or newer to build. No runtime dependencies (standard library only). Supported systems: Windows (amd64), Linux (amd64, arm64), macOS (amd64, arm64).
+<details>
+<summary><b>What each stage does</b></summary>
+
+1. **Index and analyze.** Walks the project without following symlinks or leaving the root, honors `.ctx-slimignore`, never reads files that look like they hold secrets, redacts secret-looking values, then analyzes each file once (Go through `go/parser`, other files as text).
+2. **Select.** Extracts file paths, `file:line` diagnostics, identifiers and keywords from your task, scores every file with explicit, deterministic rules, and follows local Go imports to related declarations and tests.
+3. **Pack.** Builds complete declarations in several levels of detail and picks the richest mix that fits the token budget. What does not fit is listed, not silently cut.
+4. **Output.** Renders Markdown (or JSON) and copies it to the clipboard, prints it, or writes it to a file. Same project and task always produce byte-identical output.
+
+</details>
+
+## Features
+
+| | |
+|---|---|
+| **Local-first** | No network code is linked into the binary, no API key, no telemetry. Standard library only. |
+| **Go structural analysis** | Packages, imports, functions, methods, structs, interfaces, constants, tests and HTTP routes, from the Go AST. |
+| **Text analysis for other files** | Path, identifier and keyword matching with line-numbered excerpts. Clearly labeled as text-based in the output. |
+| **Explained selection** | Every selected file carries its score and reasons; `plan` previews them without copying anything. |
+| **Dependency awareness** | Follows local imports from `go.mod` to the declarations a selected symbol uses, plus related tests, with a bounded depth. |
+| **Three extraction modes** | `skeleton` (signatures only), `balanced` (adds relevant bodies and error context), `full` (whole files). |
+| **Token budget** | The entire package is fitted to `--budget`, measured with an offline estimator. |
+| **Best-effort secret redaction** | Sensitive files are never read; secret-looking values become `[REDACTED: POTENTIAL SECRET]`. |
+| **Flexible output** | Markdown or JSON; clipboard (Windows, macOS, Linux), stdout or file. |
+
+## Quick start
+
+### Install
+
+Requires **Go 1.22 or newer** to build. Runs on Windows, Linux and macOS (CI covers all three).
 
 ```bash
-# from a clone
+go install github.com/raul-alberto/ctx-slim/cmd/ctx-slim@latest
+```
+
+Or build from source:
+
+```bash
 git clone https://github.com/raul-alberto/ctx-slim.git
 cd ctx-slim
-go build -trimpath -o ctx-slim ./cmd/ctx-slim          # Linux / macOS
+go build -trimpath -o ctx-slim ./cmd/ctx-slim      # Windows: -o ctx-slim.exe
 ```
 
-```powershell
-go build -trimpath -o ctx-slim.exe .\cmd\ctx-slim       # Windows PowerShell
-```
+### First run
+
+From your project directory, describe the problem. The package is copied to your clipboard:
 
 ```bash
-# or install into $GOPATH/bin
-go install github.com/raul-alberto/ctx-slim/cmd/ctx-slim@latest
-
-# embed a version
-go build -ldflags "-X github.com/raul-alberto/ctx-slim/internal/cli.Version=1.0.0" -o ctx-slim ./cmd/ctx-slim
-
-# cross-compile
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o dist/ctx-slim.exe ./cmd/ctx-slim
-GOOS=linux   GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o dist/ctx-slim-linux-arm64 ./cmd/ctx-slim
-GOOS=darwin  GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o dist/ctx-slim-darwin-arm64 ./cmd/ctx-slim
+ctx-slim pack --task "The login endpoint returns HTTP 500 when a user submits valid credentials."
 ```
 
-## Usage examples
+### Going further
 
-```powershell
-# describe the problem in words
-ctx-slim pack --task "The application crashes when saving a user."
+Preview the selection first, then pack from a compiler error or log:
 
-# paste a compiler error or stack trace
-ctx-slim pack --task "internal/auth/login.go:84:12: undefined: UserSession" --context-lines 12
-
-# task from a file, or from a pipe
-ctx-slim pack --task-file error.log
-Get-Content error.log | ctx-slim pack --task-file -         # PowerShell
-cat error.log | ctx-slim pack --task-file -                 # Unix
-
-# preview what would be selected, copying nothing
-ctx-slim plan --task "Fix the API authentication issue" --budget 6000
-
-# no clipboard: print or save
-ctx-slim pack --task "Fix authentication" --stdout
-ctx-slim pack --task "Fix authentication" --out context.md
-
-# smaller / larger packages
-ctx-slim pack --task "..." --mode skeleton --budget 3000
-ctx-slim pack --task "..." --mode full --budget 20000
-
-# exclude noise, re-include something excluded by default
-ctx-slim pack --task "Fix authentication" --exclude "internal/legacy/**"
-ctx-slim pack --task "Why does this vendored lib panic" --include "vendor/lib/**"
-
-# machine-readable output
-ctx-slim pack --task "..." --format json --stdout
-
-# start a project ignore file
-ctx-slim init
+```bash
+ctx-slim plan --task "internal/auth/login.go:84:12: undefined: UserSession"
+ctx-slim pack --task-file error.log --mode balanced --budget 6000 --context-lines 12 --out ../context.md
 ```
 
-Tip: the more concrete the task, the better the selection. File paths, `file:line` diagnostics, function names (`Handler.Login`, `saveUser()`) and quoted error messages are the strongest signals.
+<details>
+<summary><b>More examples</b></summary>
 
-## Command reference
+```bash
+cat error.log | ctx-slim pack --task-file - --stdout        # read the task from a pipe
+ctx-slim pack --task "..." --mode skeleton --budget 3000     # signatures only, small budget
+ctx-slim pack --task "..." --exclude "internal/legacy/**"   # leave paths out
+ctx-slim pack --task "..." --include "vendor/lib/**"         # re-include a default-excluded path
+ctx-slim pack --task "..." --format json --stdout            # machine-readable output
+ctx-slim init                                                # create a .ctx-slimignore
+```
+
+On a machine without a graphical session (a server, an SSH shell), use `--stdout` or `--out FILE`.
+
+> [!TIP]
+> Write `--out` files outside the project, or list them in `.ctx-slimignore`. A file inside the project is scanned like any other file on the next run.
+
+</details>
+
+## Example output
+
+Abridged package for the task above, run on the sample project in [`testdata/basic-go-project`](testdata/basic-go-project). `…` marks omitted parts; all other lines are verbatim output.
+
+````markdown
+# ctx-slim Context Package
+
+## Task
+
+The login endpoint returns HTTP 500 when a user submits valid credentials.
+
+## Package Metadata
+
+- Estimated tokens: approximately 3,353 (estimator: heuristic-v1; approximate, model-specific tokenization may differ)
+- Budget: 8,000 tokens
+- Files selected: 5 of 11 scanned
+- Symbols included: 22
+- Extraction mode: balanced
+- Analysis: Go AST (structural)
+- Selection confidence: medium
+
+…
+
+## Relevant Routes
+
+- `POST /login` → `h.Login` — internal/api/routes.go:7 (net/http (ServeMux), heuristic)
+- `GET /orders` → `h.ListOrders` — internal/api/routes.go:8 (net/http (ServeMux), heuristic)
+- `ANY /health` → `Health` — internal/api/routes.go:9 (net/http, direct)
+
+…
+
+## Source Context
+
+### internal/auth/login.go
+
+#### Service.Login (lines 27–41)
+
+```
+  27 | // Login verifies credentials and creates a session.
+  28 | func (s *Service) Login(ctx context.Context, email, password string) (*Session, error) {
+  29 | 	u, err := s.users.FindByEmail(email)
+  30 | 	if err != nil {
+  31 | 		return nil, ErrInvalidCredentials
+  32 | 	}
+  33 | 	if !u.CheckPassword(password) {
+  34 | 		return nil, ErrInvalidCredentials
+  35 | 	}
+  36 | 	sess := &Session{Token: newToken(), UserID: u.ID, ExpiresAt: time.Now().Add(24 * time.Hour)}
+  37 | 	if err := s.sessions.Save(sess); err != nil {
+  38 | 		return nil, ErrSessionStore
+  39 | 	}
+  40 | 	return sess, nil
+  41 | }
+```
+
+…
+
+## Selection Decisions
+
+- `internal/auth/login.go` (score 77): Declares `Login`, the name of a handler registered for route POST /login (matched by name). Content matches task keywords: credential, user, login. File name matches "login". Symbol `ErrInvalidCredentials` name matches task term(s): credential.
+
+…
+
+## Security Notes
+
+- `internal/store/user.go`: 1 potential secret value(s) replaced with [REDACTED: POTENTIAL SECRET] (rules: secret-assignment; lines: 22).
+- Secret detection is best-effort; review this package before sharing it.
+````
+
+## In action
+
+<p align="center">
+  <img src="assets/terminal-pack.svg" alt="Terminal: ctx-slim pack run on the sample project prints 11 files scanned, 5 selected, 22 symbols, about 3,353 estimated tokens of an 8,000 budget, and writes context.md." width="860">
+</p>
+
+<details>
+<summary><b>Why each file was selected: <code>ctx-slim plan</code></b></summary>
+
+<p align="center">
+  <img src="assets/terminal-plan.svg" alt="Terminal: ctx-slim plan lists five selected files with their scores and reasons, related symbols found through imports, and near misses." width="860">
+</p>
+
+</details>
+
+<sub>These SVGs are renderings of real ctx-slim v0.1.0 output captured on the bundled sample project, not recordings of a terminal session. Colors were added. The `plan` image also has two minor editorial changes (one line reworded for readability, one redundant summary line removed), so a fresh run differs from it in those two places; the `pack` image is otherwise unedited. Reproduce them with `cd testdata/basic-go-project` and the commands shown in each image.</sub>
+
+## Supported analysis and limitations
+
+| Input | Analysis |
+|---|---|
+| **Go** | Structural, from the AST: declarations, imports, tests, routes, local import graph. Syntax errors do not abort the run; recoverable declarations are used and a warning is shown. |
+| **Other recognized text files** (Python, JavaScript, TypeScript, Rust, Java, C/C++, C#, Ruby, PHP, shell, SQL, YAML, TOML, JSON, Markdown, ...) | Text only: path, identifier and keyword relevance, matching lines, excerpts. No signatures and no relationships. |
+| **Binary, generated, data and log files, symlinks** | Skipped, and counted under *Excluded Information*. |
+
+- **Token counts are estimates.** `heuristic-v1` is deterministic and offline, but real tokenizers differ by model. Output says "approximately" and names the estimator. The budget is a target in estimated tokens.
+- **Secret detection is best-effort.** It is pattern-based with no entropy analysis and cannot guarantee that every secret is found. Review a package before sharing it.
+- **Selection is lexical.** It matches paths, identifiers and keywords; it does not understand semantics. Vague tasks give low-confidence or empty selections by design.
+
+<details>
+<summary><b>More limitations</b></summary>
+
+- Go analysis is syntactic (no type checking): references are matched by name, so unusual shadowing can add or miss a related symbol. Only the root `go.mod` is read; `go.work`, multiple modules and build tags are not resolved.
+- Route detection is conservative. Only direct `http.Handle*` calls are certain; others are labeled *heuristic*, and router group prefixes are not resolved.
+- Scanning is bounded by default (20,000 files, 256 MiB read in total, 512 KiB per file); the `--max-*` flags change the limits and a warning is shown when one is hit.
+- `.ctx-slimignore` is read from the project root only. `.gitignore` is not read.
+- Clipboard access needs a graphical session on Linux. The Windows and macOS adapters are covered by unit tests for detection and encoding, not by tests against a real clipboard.
+
+</details>
+
+## Reference
+
+<details>
+<summary><b>Commands and flags</b></summary>
 
 | Command | Purpose |
 |---|---|
 | `pack` | Analyze, build the package, copy it to the clipboard (or `--stdout` / `--out`). |
-| `plan` | Show the ranking, reasons, symbols, estimated size and exclusions without copying or writing anything. |
-| `init` | Create an example `.ctx-slimignore`. Refuses to overwrite unless `--force`. |
-| `version` | Print the version. |
-| `help [command]` | Show help. |
+| `plan` | Show ranking, reasons, symbols, estimated size and exclusions. Copies and writes nothing. |
+| `init` | Create an example `.ctx-slimignore` (refuses to overwrite without `--force`). |
+| `version`, `help [command]` | Print the version, show help. |
 
-Flags for `pack` and `plan` (flags accept `-flag` and `--flag`):
+Flags for `pack` and `plan` (`-flag` and `--flag` both work):
 
 | Flag | Default | Meaning |
 |---|---|---|
+| `--task TEXT` / `--task-file FILE` | | The problem description. `-` reads stdin; at most 1 MiB. Use one of the two. |
 | `--root DIR` | `.` | Project root. Nothing outside it is read. |
-| `--task TEXT` | | The problem description (text, error, stack trace). |
-| `--task-file FILE` | | Read the task from a file; `-` reads stdin (max 1 MiB). Not combinable with `--task`. |
-| `--budget N` | `8000` | Token budget for the **entire** package (minimum 300). Estimated, see below. |
+| `--budget N` | `8000` | Token budget for the whole package (minimum 300). |
 | `--mode` | `balanced` | `skeleton`, `balanced` or `full`. |
-| `--context-lines N` | `10` | Lines of context around reported error locations (0–200). |
-| `--depth N` | `1` | Dependency expansion depth for related declarations (0–5, 0 disables). |
-| `--top-files N` | `8` | Maximum number of selected files (1–50). |
-| `--include PATTERN` | | Re-include paths excluded by default or by `.ctx-slimignore` (repeatable). Never overrides secret protection. |
-| `--exclude PATTERN` | | Exclude paths (repeatable). |
+| `--context-lines N` | `10` | Lines of context around reported error locations (0-200). |
+| `--depth N` | `1` | Dependency expansion depth (0-5; 0 disables). |
+| `--top-files N` | `8` | Maximum number of selected files (1-50). |
+| `--include PATTERN` / `--exclude PATTERN` | | Re-include or exclude paths; repeatable. `--include` never overrides secret protection. |
 | `--format` | `markdown` | `markdown` or `json`. |
-| `--verbose` | off | Extra diagnostics (never secrets). |
-| `--max-file-size BYTES` | `524288` | Skip larger files. |
-| `--max-files N` | `20000` | Stop scanning after N files (reported). |
-| `--max-depth N` | `40` | Maximum directory depth. |
-| `--max-scan-bytes N` | `268435456` | Total bytes read while scanning. |
+| `--verbose` | off | Extra diagnostics, never secrets. |
+| `--max-file-size`, `--max-files`, `--max-depth`, `--max-scan-bytes` | 512 KiB, 20000, 40, 256 MiB | Scan limits. |
 
-`pack` only:
+`pack` only: `--stdout` prints the package (the summary goes to stderr), `--out FILE` writes it, `--no-clipboard` requires one of those two.
 
-| Flag | Meaning |
-|---|---|
-| `--stdout` | Print the package to stdout (summary goes to stderr). Skips the clipboard. |
-| `--out FILE` | Write the package to a file. Skips the clipboard. |
-| `--no-clipboard` | Do not copy; requires `--stdout` or `--out` (otherwise the package would be discarded). |
+Exit codes: `0` success, `1` runtime error, `2` usage error, `3` package produced but the clipboard failed (it is saved to a temporary file and the path is printed), `130` interrupted. Unknown flags are rejected, never ignored.
 
-Exit codes: `0` success · `1` runtime error · `2` usage error · `3` package produced but clipboard failed (the package is saved to a temporary file whose path is printed) · `130` interrupted (Ctrl+C).
+</details>
 
-Invalid or unknown flags are rejected, never silently ignored.
-
-## Extraction modes
+<details>
+<summary><b>Extraction modes, token budget and ranking</b></summary>
 
 | Mode | Contains |
 |---|---|
-| `skeleton` | Overview, routes, function/method signatures, struct/interface/type declarations, constants and variables, imports, test names. **No function bodies.** For text-only files: matching lines. |
-| `balanced` (default) | Skeleton **plus** complete bodies of directly relevant functions, the complete function around each reported error line (error line marked `>`), small related functions and tests, line-numbered excerpts for non-Go files. |
-| `full` | Complete contents of the selected text files (redacted), subject to the budget. When a file does not fit, its skeleton is used instead. |
+| `skeleton` | Signatures, types, constants, imports, routes and test names. No function bodies. |
+| `balanced` | Skeleton plus complete bodies of directly relevant functions, the whole function around each reported error line (marked `>`), small related functions and tests, and line-numbered excerpts for non-Go files. |
+| `full` | Complete selected files, within the budget; a file that does not fit falls back to its skeleton. |
 
-Partial output is always labelled (`Lines 70–98 of 212 (excerpt around line 84)`) and keeps the original line numbers. A declaration is either shown completely or as a signature with its `// L40-88` range — never silently cut.
+Partial output is always labeled with its line range, and original line numbers are kept. A declaration is shown completely or as a signature, never silently cut.
 
-## Token estimation
+**Token budget.** `heuristic-v1` counts roughly one token per 4 bytes of letters, per 3 digits, per punctuation character, per newline and per indentation run, and one per CJK character. Expect errors of tens of percent against any specific model. The estimator sits behind an interface so offline model-specific tokenizers can be added later. Packing reserves the leanest variant of every important section first, then upgrades by priority while budget remains, and searches for the largest content budget whose complete rendered output (metadata and notes included) still fits.
 
-A token is not a word, and every model tokenizes differently. ctx-slim therefore **never claims an exact token count**.
+**Ranking** is integer arithmetic over local data: an explicit file path (+100), a `file:line` diagnostic (+40, and the enclosing symbol becomes the focus), declared symbols matching identifiers in the task (50 or 35 each), file and directory name matches, rare keyword matches in content, and routes or handlers matching the task. Stop words in English, Portuguese, Spanish, French and German count for nothing. Modification time is never used. A file needs at least 20 points to be selected, and the package states its selection confidence.
 
-- Estimator `heuristic-v1`: deterministic, offline, Unicode aware. Roughly one token per 4 bytes of letters, one per 3 digits, one per punctuation character, one per newline and per indentation run, one per CJK character. It tends to run slightly high for source code. Expect errors of tens of percent against any specific model tokenizer, in either direction.
-- Exact numbers reported alongside: UTF-8 bytes, characters, words, lines (`--verbose`).
-- The estimator sits behind the `tokenizer.Estimator` interface so offline model-specific tokenizers can be added later without touching the rest of the code.
+</details>
 
-Output always says "approximately" and names the estimator.
+<details>
+<summary><b>Ignore rules and secret protection</b></summary>
 
-## Budget management
+**Excluded by default:** `.git`, `.hg`, `.svn`, `node_modules`, `vendor`, `dist`, `build`, `target`, `coverage`, `.next`, `.nuxt`, `.venv`, `venv`, `__pycache__`, `.idea`, `.cache`, `.vscode`, `.gradle`, `.tox`, `.mypy_cache`, `.pytest_cache`; binary, media and archive files; generated files and lock files; data and log files; symlinks; files over the size limit.
 
-`--budget` is **your** target for the complete rendered package, including headings, metadata, decisions and notes. ctx-slim does not know or assume any provider's limits. The algorithm:
+**`.ctx-slimignore`** uses a documented subset of `.gitignore` syntax: comments, `*`, `?`, `[abc]`, `**` as a whole path segment, trailing `/` for directories, leading `/` to anchor at the root, and `!` to re-include (a file cannot be re-included when its parent directory is excluded). Nested ignore files are not supported. Invalid patterns are reported as warnings.
 
-1. Build candidate sections, each with several variants (rich → lean), e.g. *full function body → signature*.
-2. Rank sections by priority: error locations > exact-symbol bodies > relevant types > routes > related declarations > related tests > other signatures.
-3. Pass 1 reserves the **leanest** variant of each section by priority, so every important declaration is represented before anything is enriched. Pass 2 upgrades sections to richer variants while budget remains.
-4. The content budget is searched so the *final rendered output* (measured, including metadata) stays within the budget.
-5. Anything that did not fit is summarised under **Excluded Information**.
+**Secrets.** There is deliberately no `--allow-secrets` option.
 
-If the task alone exceeds the budget, or even a minimal package cannot fit, ctx-slim fails with a clear message instead of producing a broken package.
+1. Files that look sensitive are never read: `.env` and `.env.*` (but not `.env.example`), `id_rsa`-style keys, `credentials*`, `secrets*` data files, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `.netrc`, `.npmrc`, `*.tfvars`, Terraform state.
+2. Content is redacted before analysis, ranking and output: private key blocks, common cloud and Git hosting tokens, JWTs, Authorization headers, credentials inside URLs, and secret-looking values assigned to names such as `password`, `secret`, `token` or `api_key`. Placeholders and `${ENV}` references are left alone. Line numbers are preserved.
+3. The package gets a **Security Notes** section (file, rule names and line numbers, never values), and the task text is redacted as well.
 
-## Language support
+</details>
 
-| Language | Analysis |
-|---|---|
-| **Go** | Structural (AST): packages, imports, functions, methods + receivers (incl. generics), structs + fields, interfaces, aliases, defined types, const/var groups, test functions, doc comments, identifier and qualified references, local import graph via `go.mod`, HTTP routes. Syntax errors do not abort analysis; recoverable declarations are used and a warning is shown. |
-| Python, JavaScript, TypeScript, Rust, Java, C/C++, C#, Ruby, PHP, Shell, SQL, YAML, TOML, JSON, Markdown, … | **Generic text analysis only**: path/name/identifier/keyword relevance, matching lines and line-numbered excerpts. Clearly labelled *text-based; no structural analysis* in the output. No signatures, no relationships. |
-
-The analyzer interface (`internal/language.Analyzer`) is language-agnostic; adding Python, TypeScript etc. means adding a package that implements it.
-
-### HTTP route detection (Go)
-
-Detected conservatively from call expressions whose first argument is a string literal path starting with `/`: `http.Handle` / `http.HandleFunc` (and Go 1.22 `"METHOD /path"` patterns), `ServeMux`-style `HandleFunc` on a variable, chi/gin/echo/fiber verb methods (`Get`, `GET`, …), and gorilla/mux `.Methods(...)`. The file must import `net/http` or a known router. Without type information only direct `http.Handle*` calls are certain; everything else is marked **heuristic**. Router group prefixes are not resolved; the literal path is reported as written. Non-literal paths are not reported.
-
-## Ignore rules
-
-Excluded by default: `.git .hg .svn node_modules vendor dist build target coverage .next .nuxt .venv venv __pycache__ .idea .cache .vscode .gradle .tox .mypy_cache .pytest_cache`, binary/media/archive/executable files (by extension and by content), generated files (`*.pb.go`, `*.min.js`, lock files, `Code generated … DO NOT EDIT`), data/log files, symlinks, files over the size limit, and sensitive files (see below).
-
-A project-level `.ctx-slimignore` (root only) uses a documented subset of `.gitignore` syntax:
-
-- `#` comments, blank lines (`\#` for a literal `#`)
-- `*`, `?`, `[abc]`, `[!abc]`, `[a-z]`
-- `**` as a whole segment: `**/x`, `a/**/b`, `a/**`
-- trailing `/` = directories only; leading or inner `/` = anchored to the root; otherwise matches at any depth
-- `!pattern` re-includes (last matching rule wins; a file cannot be re-included if its parent directory is excluded, as in Git)
-
-Not supported: nested ignore files, `.gitignore` itself (it is not read), Git's rarer edge cases. Invalid patterns are reported as warnings and skipped. `--exclude` uses the same syntax. `--include` re-includes paths excluded by the default list or `.ctx-slimignore`, but never overrides secret, binary or size protections.
-
-## Secret detection and redaction
-
-A tool that copies code into chats must not leak credentials, so security takes priority over completeness. There is deliberately **no** `--allow-secrets` option.
-
-1. **Sensitive files are never read:** `.env`, `.env.*` (but not `.env.example` / `.sample` / `.template` / `.dist`), `id_rsa`/`id_ed25519`/…, `credentials*`, `secrets*` (data extensions only — `secrets.go` is fine), `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `.netrc`, `.npmrc`, `*.tfvars`, Terraform state, and similar. They are only counted under *Security Notes*.
-2. **Content redaction** before analysis, ranking and output: private key blocks, AWS access keys, GitHub / GitLab / Slack / Stripe / npm / SendGrid / Google API tokens, JWTs, `sk-…` keys, Authorization headers, credentials in URLs, and secret-looking values assigned to names such as `password`, `secret`, `token`, `api_key` (quoted values in any file, bare values in `.env`/YAML/TOML/INI files). Obvious placeholders, messages and `${ENV}` references are left alone to avoid destroying code.
-3. Replaced by `[REDACTED: POTENTIAL SECRET]`; line numbers are preserved. The package contains a **Security Notes** warning (file, rule names, line numbers — never values) and the terminal/log output never contains a value.
-4. The task text is redacted too.
-
-**Secret detection is best-effort and cannot guarantee that every sensitive value is found.** There is no entropy analysis. Review the package before sharing it. Absolute local paths found in the task are rewritten to repository-relative paths when they resolve to a scanned file; other text you type is yours to check.
-
-## Clipboard troubleshooting
-
-ctx-slim launches a fixed utility (never through a shell, no user data in command lines):
+<details>
+<summary><b>Clipboard and troubleshooting</b></summary>
 
 | System | Utility |
 |---|---|
-| Windows | `clip.exe` (UTF-16, so Unicode survives) |
-| WSL | `clip.exe` first, then Linux tools |
+| Windows | `clip.exe` (sent as UTF-16 so Unicode survives) |
+| WSL | `clip.exe`, then the Linux tools |
 | macOS | `pbcopy` |
-| Linux Wayland | `wl-copy` (needs `WAYLAND_DISPLAY`) |
-| Linux X11 | `xclip -selection clipboard`, else `xsel --clipboard --input` (needs `DISPLAY`) |
+| Linux, Wayland | `wl-copy` (needs `WAYLAND_DISPLAY`) |
+| Linux, X11 | `xclip -selection clipboard`, else `xsel --clipboard --input` (needs `DISPLAY`) |
 
-On failure ctx-slim exits with code 3, explains the problem, saves the package to a temporary file (path shown) and suggests `--stdout` / `--out`. On a headless Linux server there is no clipboard: use `--out context.md` or `--stdout`. Install `wl-clipboard` (Wayland) or `xclip` (X11) if the utility is missing. Over SSH, use `--stdout` and copy locally.
+The utility is launched directly, never through a shell, and no user data goes into its command line. If copying fails, ctx-slim exits with code `3`, explains why, and saves the package to a temporary file. Install `wl-clipboard` or `xclip` if the utility is missing, or use `--stdout` / `--out`.
 
-## How relevance ranking works
+</details>
 
-All scoring is integer arithmetic over local data. Highlights (see `internal/ranking`):
-
-| Signal | Points |
-|---|---|
-| File path named in the task (ambiguous name) | 100 (60) |
-| Diagnostic `file:line` | +40, and the enclosing symbol becomes the focus |
-| Declared symbol equals an identifier in the task (exact / case-insensitive) | 50 / 35 each, capped |
-| Symbol name or doc matches rare task terms | 8–16 / 3, capped |
-| Identifier mentioned in file content | 10 each, capped |
-| File name / directory name matches a task term | 12 (25 exact) / 5, capped |
-| Content matches rare task keywords | 4–10 each, capped at 40 |
-| Registers a route matching the task / declares its handler | 18 / 25 |
-
-Common words (stop words in English, Portuguese, Spanish, French, German; terms present in many files) contribute nothing. Diacritics are folded and plurals lightly stemmed so `autenticação` matches `autenticacao`. Documentation files score at half weight. A file needs at least 20 points to be selected; `Selection confidence` (high / medium / low / none) is shown. Modification time is never used.
-
-Related declarations come from the local import graph: identifiers and `pkg.Name` references used by focus symbols are resolved to declarations in the same package or imported local packages (bounded by `--depth` and a maximum count), plus tests in the same package that mention a focus symbol.
-
-## Architecture
+<details>
+<summary><b>Architecture and development</b></summary>
 
 ```text
-cmd/ctx-slim            entry point (signal handling, wiring)
-internal/cli            flags, commands, status output, exit codes
-internal/config         options, defaults, validation
-internal/discovery      safe repository walk, classification, safe file reads
-internal/ignore         .gitignore-style matcher
-internal/language       Analyzer interface, file classification, generic fallback
-internal/language/golang  Go AST analyzer + route detection
-internal/index          reads and redacts files for analysis; selected files are re-read during extraction and checked against their indexed content hash
-internal/ranking        task parsing (diagnostics, identifiers) and scoring
-internal/graph          go.mod aware package graph, bounded expansion, related tests
-internal/extraction     candidate sections with rich→lean variants
-internal/packing        budgeted variant selection
-internal/tokenizer      Estimator interface + heuristic-v1
-internal/security       sensitive files and secret redaction
-internal/clipboard      OS adapters behind an interface
-internal/rendering      Markdown and JSON, deterministic
-internal/pipeline       orchestration (no terminal or clipboard code)
-internal/testutil, testfx  shared test helpers
-testdata/               fixture projects
+cmd/ctx-slim              entry point
+internal/cli              flags, commands, status output, exit codes
+internal/config           options, defaults, validation
+internal/discovery        safe repository walk, classification, safe file reads
+internal/ignore           .gitignore-style matcher
+internal/language         Analyzer interface, file classification, text fallback
+internal/language/golang  Go AST analyzer and route detection
+internal/index            reads each file once (redact, analyze, term index); re-reads
+                          selected files and verifies them against a content hash
+internal/ranking          task parsing and scoring
+internal/graph            go.mod-aware package graph, bounded expansion, related tests
+internal/extraction       candidate sections with rich-to-lean variants
+internal/packing          budgeted variant selection
+internal/tokenizer        Estimator interface and heuristic-v1
+internal/security         sensitive files and secret redaction
+internal/clipboard        OS adapters behind an interface
+internal/rendering        Markdown and JSON output
+internal/pipeline         orchestration (no terminal or clipboard code)
+testdata/                 fixture projects used by the tests and the examples above
 ```
-
-Business logic has no dependency on terminal output or the clipboard; stages communicate through plain data.
-
-## Development and testing
 
 ```bash
 gofmt -l .                      # must print nothing
 go vet ./...
 go test -count=1 ./...
-go test -race -count=1 ./...    # needs a C toolchain on some platforms
 go build -o ctx-slim ./cmd/ctx-slim
-./ctx-slim plan --root testdata/basic-go-project --task "The login endpoint returns HTTP 500"
 ```
 
-Tests cover scanning (limits, symlinks, permissions, binary files), ignore syntax, Go analysis and route detection (including negative cases), task/diagnostic parsing, ranking scenarios, graph expansion, extraction, budget compliance, determinism, secrets (files, content, task, symlinks, path traversal), token estimation, clipboard adapters (fake executables on a controlled `PATH`, timeouts, failures) and the CLI (exit codes, flag validation). Secret fixtures are assembled at runtime so no credential-shaped strings are committed. Clipboard script fakes and some permission/symlink tests are skipped on Windows; CI runs Ubuntu, Windows and macOS with Go 1.22 and the latest Go.
+CI runs `go vet`, the tests and a build on Ubuntu, Windows and macOS with Go 1.22 and the latest Go, plus a gofmt check on Linux and the race detector where supported. Secret fixtures in the tests are assembled at runtime, so no credential-shaped strings are committed.
 
-## Current limitations
+</details>
 
-- Only **Go** has structural analysis. Other languages get text-based matching and excerpts only.
-- Go analysis is syntactic (no type checking): same-package and import references are matched by name, so unusual shadowing can produce a spurious related symbol or miss one. Build tags and multiple modules/`go.work` are not resolved; only the root `go.mod` is read.
-- Route detection is conservative and partial; group prefixes and non-literal paths are not resolved.
-- `heuristic-v1` is approximate. Budget is a target in estimated tokens, not a guarantee in any model's tokens.
-- Secret detection is pattern-based and best-effort (no entropy analysis); unknown token formats can slip through. Review before sharing.
-- Ranking is lexical: it does not understand synonyms or semantics beyond term overlap, diacritic folding and light stemming. Vague tasks produce low-confidence or empty selections by design.
-- `.ctx-slimignore` is read from the root only; `.gitignore` is not read.
-- The scan is bounded (`--max-files`, `--max-scan-bytes`): in huge repositories later files in lexical order may not be analyzed (a warning is shown).
-- Windows and macOS builds are cross-compiled and exercised by CI; the clipboard adapters for them are tested through detection logic and encoding tests, not against real clipboards in this repository's automated tests.
+## Project information
 
-## Roadmap
+- **License:** [MIT](LICENSE)
+- **Version:** `v0.1.0` (`ctx-slim version`)
+- **Requirements:** Go 1.22+ to build; no runtime dependencies
+- **Issues and releases:** [open an issue](https://github.com/raul-alberto/ctx-slim/issues) · [releases and tags](https://github.com/raul-alberto/ctx-slim/releases)
+- **Contributing:** issues and pull requests are welcome. Please run `gofmt -l .`, `go vet ./...` and `go test ./...` first; CI runs the same checks.
 
-- Dedicated analyzers for TypeScript/JavaScript and Python (the interface is ready).
-- Offline model-specific tokenizer profiles.
-- Optional entropy-based secret detection and a user-extensible rules file.
-- Type-aware Go references (`go/types`) as an opt-in.
-- `go.work` / multi-module support; nested ignore files.
-- Prebuilt release binaries.
+<details>
+<summary><b>Roadmap</b></summary>
 
-## License
+- Dedicated analyzers for TypeScript/JavaScript and Python (the analyzer interface is ready)
+- Offline model-specific tokenizer profiles
+- Optional entropy-based secret detection
+- Type-aware Go references (`go/types`) as an opt-in
+- `go.work` and multi-module support, nested ignore files
+- Prebuilt release binaries
 
-MIT — see [LICENSE](LICENSE).
+</details>

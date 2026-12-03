@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="868" height="512" viewBox="0 0 868 512" role="img" aria-label="Each square is one file of the ctx-slim repository; ctx-slim plan selects 4 of 69 files for the example task.">
+<!-- Real data: ctx-slim v0.1.0 plan run on its own source tree (69 files scanned). Squares follow alphabetical path order. One example, not a benchmark. -->
+<title>ctx-slim selecting 4 of 69 files in its own repository</title>
+<style>.ca{fill:#2d333b;stroke:#444c56} .co{fill:#0d1117;stroke:#21262d} .cn{fill:#161b22;stroke:#6e7681} .cs{fill:#3fb950;stroke:#56d364} .cr{fill:#d29922;stroke:#e3b341} .h{font-family:ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:19px;font-weight:600;fill:#e6edf3} .s{font-family:ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', monospace;font-size:12.5px;fill:#8b949e} .p{font-family:ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:13px;fill:#8b949e} .pt{font-family:ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:15px;font-weight:600;fill:#e6edf3} .m{font-family:ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', monospace;font-size:12.5px;fill:#c9d1d9} .sc{font-family:ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', monospace;font-size:12.5px;fill:#d2a8ff}</style>
+<defs><rect id="c" x=".5" y=".5" width="25" height="25" rx="5"/><pattern id="pl" width="32" height="32" patternUnits="userSpaceOnUse" patternTransform="translate(44 118)"><rect class="ca" x=".5" y=".5" width="25" height="25" rx="5"/></pattern><pattern id="pr" width="32" height="32" patternUnits="userSpaceOnUse" patternTransform="translate(456 118)"><rect class="co" x=".5" y=".5" width="25" height="25" rx="5"/></pattern></defs>
+<rect x=".5" y=".5" width="867" height="511" rx="12" fill="#0d1117" stroke="#30363d"/>
+<text class="h" x="44" y="46">Whole repository vs. what ctx-slim selects</text>
+<text class="s" x="44" y="68">ctx-slim plan --task "The clipboard copy hangs when xclip forks into the background after reading stdin"</text>
+<text class="pt" x="44" y="100">Paste everything</text><text class="p" x="234" y="100">69 files</text>
+<rect x="44" y="118" width="320" height="192" fill="url(#pl)"/>
+<rect x="44" y="310" width="288" height="32" fill="url(#pl)"/>
+<text class="pt" x="456" y="100">ctx-slim selection</text><text class="p" x="671" y="100">4 files + 1 related declaration</text>
+<rect x="456" y="118" width="320" height="192" fill="url(#pr)"/>
+<rect x="456" y="310" width="288" height="32" fill="url(#pr)"/>
+<g class="cn"><use href="#c" x="584" y="118"/><use href="#c" x="616" y="118"/><use href="#c" x="488" y="182"/><use href="#c" x="520" y="182"/><use href="#c" x="552" y="214"/></g>
+<g class="cs"><use href="#c" x="680" y="118"/><use href="#c" x="712" y="118"/><use href="#c" x="744" y="118"/><use href="#c" x="456" y="150"/></g>
+<g class="cr"><use href="#c" x="552" y="246"/></g>
+<path d="M378 214 h22 m-7 -6 l7 6 l-7 6" fill="none" stroke="#6e7681" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="456" y="353" width="12" height="12" rx="3" fill="#3fb950"/><text class="p" x="475" y="364">selected</text><rect x="552" y="353" width="12" height="12" rx="3" fill="#d29922"/><text class="p" x="571" y="364">related declaration</text><rect x="716" y="353" width="12" height="12" rx="3" fill="#161b22" stroke="#6e7681"/><text class="p" x="735" y="364">near miss</text>
+<text class="m" x="44" y="394">internal/clipboard/clipboard_test.go</text><text class="sc" x="330" y="394">score 91</text>
+<text class="m" x="44" y="414">internal/clipboard/clipboard.go</text><text class="sc" x="330" y="414">score 74</text>
+<text class="m" x="44" y="434">internal/cli/cli_test.go</text><text class="sc" x="330" y="434">score 56</text>
+<text class="m" x="44" y="454">internal/cli/cli.go</text><text class="sc" x="330" y="454">score 20</text>
+<text class="m" x="44" y="474">internal/testutil/testutil.go</text><text class="p" x="330" y="474">related</text>
+<text class="p" x="456" y="394">Selection confidence: high. Real output of ctx-slim v0.1.0 on its</text>
+<text class="p" x="456" y="414">own source tree: one example, not a benchmark.</text>
+</svg>
